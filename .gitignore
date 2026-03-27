@@ -1,0 +1,38 @@
+# Секреты / Secrets
+.env
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+
+# Тесты / Tests
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Данные / Data (логи, кэш, БД — не в git)
+data/*.log
+data/*.log.*
+data/*.csv
+data/*.json
+data/*.db
+data/cache/
+data/archives/
+data/research/models/
+
+# IDE
+.idea/
+.vscode/
+*.swp

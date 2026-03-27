@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "adaptive-trading-bot"
+version = "0.5.0"
+description = "Adaptive AI trading bot — real market data + paper trading"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+dependencies = [
+    # Технический анализ / Technical analysis
+    "pandas>=2.1",
+    "numpy>=1.26",
+    # "pandas-ta>=0.3.14b",  # Индикаторы: ATR, ADX, BB и т.д. — подключить при переходе от скелета
+
+    # Окружение / Environment
+    "python-dotenv>=1.0",
+    "pydantic>=2.5",         # Валидация конфига и типов
+    "pydantic-settings>=2.1",
+
+    # Логирование / Logging
+    "structlog>=24.1",
+
+    # Биржи / Exchange — публичные рыночные данные без API ключей
+    "ccxt>=4.2",
+    # Dashboard
+    "streamlit>=1.32",
+    "plotly>=5.18",
+    # Parquet I/O (research data storage)
+    "pyarrow>=14.0",
+]
+
+[project.optional-dependencies]
+research = [
+    # ML pipeline (optional — only needed for research/training)
+    "scikit-learn>=1.4",
+    "joblib>=1.3",
+]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "ruff>=0.3",
+    "mypy>=1.8",
+    "scikit-learn>=1.4",
+    "joblib>=1.3",
+]
+
+[project.scripts]
+trading-bot = "app.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*", "research*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
