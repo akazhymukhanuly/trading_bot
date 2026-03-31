@@ -39,7 +39,7 @@ from app.db import Database
 from app.execution import create_execution_engine
 from app.market_regime import RegimeDetector
 from app.options import run_independent_options_cycle, run_options_scan, OptionsTradeState
-from app.risk import RiskManager
+from app.risk import RiskCheckResult, RiskManager
 from app.startup import run_startup_checks
 from app.strategies import StrategySelector
 from app.types import Candle, RiskRejection, TradingMode
@@ -409,6 +409,23 @@ class TradingBot:
                 logger.warning("[%s] DB risk rejection failed: %s", symbol, exc)
 
         # 5. Submit order (only if approved and not paused/killed)
+        # Duplicate guard: block same symbol+direction if already open
+        if risk_check.approved and signal.is_actionable():
+            same_symbol_same_dir = [
+                p for p in self.execution_engine.open_positions
+                if p.symbol == symbol and p.direction.lower() == signal.direction.value.lower()
+            ]
+            if same_symbol_same_dir:
+                logger.info(
+                    "[%s] Duplicate guard: already have %d open %s position(s) — skipping",
+                    symbol, len(same_symbol_same_dir), signal.direction.value,
+                )
+                risk_check = RiskCheckResult(
+                    approved=False,
+                    rejection_reason=f"Duplicate guard: already open {signal.direction.value} for {symbol}",
+                    check_name="duplicate_position",
+                )
+
         if risk_check.approved and not self.control.is_paused:
             try:
                 # Attach regime info for semi_auto_live approval message

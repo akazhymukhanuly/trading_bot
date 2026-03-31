@@ -104,8 +104,8 @@ class TrendFollowStrategy(BaseStrategy):
         ema_slow_prev = _simple_ema_last(closes[:-1], slow_p)
         ema200 = _simple_ema_last(closes, min(200, len(closes)))
 
-        stop_distance = atr * 1.5
-        tp_distance = atr * 3.0
+        stop_distance = atr * 2.0
+        tp_distance = atr * 4.0
 
         # 1. Золотой крест / Golden cross → LONG
         if ema_fast_prev <= ema_slow_prev and ema_fast_now > ema_slow_now and current_price > ema200:
@@ -133,7 +133,7 @@ class TrendFollowStrategy(BaseStrategy):
 
         # 3. Pullback entry в направлении тренда (без пересечения)
         rsi = _compute_rsi(closes, period=14)
-        pullback_zone = atr * 0.4  # Тесная зона — только качественные откаты
+        pullback_zone = atr * 0.6  # Чуть шире — больше качественных откатов
 
         # Бычий тренд: откат к EMA + RSI нейтральный (не перекуплен, не перепродан)
         if (
@@ -211,19 +211,19 @@ class MeanReversionStrategy(BaseStrategy):
         ema50 = _simple_ema_last(closes, 50)
         ema50_prev = _simple_ema_last(closes[:-10], 50) if len(closes) > 60 else ema50
         ema_slope_pct = (ema50 - ema50_prev) / ema50_prev if ema50_prev > 0 else 0.0
-        SLOPE_THRESHOLD = 0.002  # 0.2%
+        SLOPE_THRESHOLD = 0.003  # 0.3% — немного шире, больше сигналов в range
 
         # Volume filter — skip if volume is spiking (breakout, not reversion)
         volumes = [c.volume for c in candles]
         avg_vol_20 = sum(volumes[-21:-1]) / 20 if len(volumes) >= 21 else volumes[-1]
         vol_ratio = volumes[-1] / avg_vol_20 if avg_vol_20 > 0 else 1.0
-        if vol_ratio > 2.0:  # volume spike = potential breakout, not reversion
+        if vol_ratio > 2.5:  # было 2.0 — чуть мягче фильтр объёма
             return self._no_signal(f"Volume spike {vol_ratio:.1f}x — potential breakout, skip reversion")
 
         rsi = _compute_rsi(closes, period=14)
 
         # Цена у нижней полосы + RSI перепродан → LONG
-        if current_price <= bb_lower and rsi < 28 and ema_slope_pct < SLOPE_THRESHOLD:
+        if current_price <= bb_lower and rsi < 30 and ema_slope_pct < SLOPE_THRESHOLD:
             return Signal(
                 direction=SignalDirection.LONG,
                 entry_price=current_price,
@@ -235,7 +235,7 @@ class MeanReversionStrategy(BaseStrategy):
             )
 
         # Цена у верхней полосы + RSI перекуплен → SHORT
-        if current_price >= bb_upper and rsi > 72 and ema_slope_pct > -SLOPE_THRESHOLD:
+        if current_price >= bb_upper and rsi > 70 and ema_slope_pct > -SLOPE_THRESHOLD:
             return Signal(
                 direction=SignalDirection.SHORT,
                 entry_price=current_price,
@@ -334,7 +334,7 @@ class MomentumSpikeStrategy(BaseStrategy):
 
     name = "momentum_spike"
     VOLUME_LOOKBACK = 20
-    VOLUME_SPIKE_MULT = 2.5
+    VOLUME_SPIKE_MULT = 2.0  # было 2.5 — ловим больше импульсов
 
     def generate_signal(self, candles: Sequence[Candle], regime: RegimeResult) -> Signal:
         if len(candles) < self.VOLUME_LOOKBACK + 5:
@@ -355,15 +355,16 @@ class MomentumSpikeStrategy(BaseStrategy):
 
         rsi = _compute_rsi(closes, period=14)
         ema_fast = _simple_ema_last(closes, self.config.ema_fast_period)
+        ema200 = _simple_ema_last(closes, min(200, len(closes)))
         atr = regime.atr if regime.atr > 0 else current_price * 0.01
 
-        # Momentum LONG: RSI в зоне роста + цена выше EMA
-        if 58 <= rsi <= 75 and current_price > ema_fast:
+        # Momentum LONG: RSI в зоне роста + цена выше EMA + выше EMA200 (с трендом)
+        if 60 <= rsi <= 75 and current_price > ema_fast and current_price > ema200:
             confidence = min(
                 0.95,
                 0.60
                 + min(volume_ratio - self.VOLUME_SPIKE_MULT, 3.0) * 0.06
-                + (rsi - 55) * 0.005,
+                + (rsi - 58) * 0.005,
             )
             return Signal(
                 direction=SignalDirection.LONG,
@@ -374,17 +375,18 @@ class MomentumSpikeStrategy(BaseStrategy):
                 strategy_name=self.name,
                 reason=(
                     f"Momentum LONG: RSI={rsi:.1f}, объём={volume_ratio:.1f}x, "
-                    f"цена={current_price:.4f} > EMA={ema_fast:.4f}"
+                    f"цена={current_price:.4f} > EMA={ema_fast:.4f}, EMA200={ema200:.4f}"
                 ),
             )
 
-        # Momentum SHORT: RSI в зоне падения + цена ниже EMA
-        if 25 <= rsi <= 42 and current_price < ema_fast:
+        # Momentum SHORT: RSI в зоне падения + цена ниже EMA + ниже EMA200 (с трендом)
+        # RSI диапазон сужен (был 25-42), требуем подтверждение EMA200
+        if 22 <= rsi <= 36 and current_price < ema_fast and current_price < ema200:
             confidence = min(
                 0.95,
                 0.60
                 + min(volume_ratio - self.VOLUME_SPIKE_MULT, 3.0) * 0.06
-                + (45 - rsi) * 0.005,
+                + (38 - rsi) * 0.005,
             )
             return Signal(
                 direction=SignalDirection.SHORT,
@@ -395,7 +397,7 @@ class MomentumSpikeStrategy(BaseStrategy):
                 strategy_name=self.name,
                 reason=(
                     f"Momentum SHORT: RSI={rsi:.1f}, объём={volume_ratio:.1f}x, "
-                    f"цена={current_price:.4f} < EMA={ema_fast:.4f}"
+                    f"цена={current_price:.4f} < EMA={ema_fast:.4f}, EMA200={ema200:.4f}"
                 ),
             )
 
